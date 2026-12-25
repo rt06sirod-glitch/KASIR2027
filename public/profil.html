@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Profil Warga - KASIR RT06</title>
+<meta name="claude:search" content="Halaman profil keuangan warga contoh dengan tab Kasir dan Nota. Pengguna memilih tagihan, checkout, dan melihat nota. Tampilan mobile bernuansa merah.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="demo">Mode contoh: data dummy</div>
+<div class="app">
+<div class="top">
+  <div class="acts">
+    <a class="ico" href="index.html" aria-label="Beranda"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg></a>
+    <button class="ico" id="checkout" aria-label="Checkout" hidden><svg viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h11L21 7H6"/></svg><span class="badge" id="jml" hidden></span></button>
+  </div>
+  <div class="who">
+    <h1 id="wNama">Profil Warga</h1>
+    <div id="wInfo"><span class="chip">Cari data Anda dulu</span></div>
+  </div>
+  <div class="tabs" id="tabs" hidden><button class="on" data-tab="kasir">Kasir</button><button data-tab="nota">Nota</button></div>
+</div>
+<main>
+  <section id="kasir" hidden>
+    <div class="card sum">
+      <div><small>Belum dibayar</small><b id="hutang"></b></div>
+      <div><small>Sudah dibayar</small><b id="lunasTot"></b></div>
+    </div>
+    <h2>Tagihan</h2>
+    <div id="items" class="grid"></div>
+    <p class="card" id="keranjang" style="margin-top:14px" hidden>Keranjang: <b id="total"></b><br><span class="muted">Tekan ikon keranjang di kanan atas untuk checkout.</span></p>
+  </section>
+  <section id="nota" class="list" hidden><h2 style="margin-top:0">Nota &amp; Riwayat</h2><div id="riwayat"></div></section>
+  </main>
+</div>
+<div class="modal" id="modal" hidden><div id="isi"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/data.js"></script>
+<script src="js/api.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const idx = Number((location.hash.match(/^#w(\d+)$/) || [])[1] || 0);
+let warga;
+const cari = () => warga = WARGA.find(w => w.id === idx) || WARGA[0];
+let items = [], riwayat = [], cart = new Set(), tab = 'kasir', timer;
+
+function tampil() {
+  $('kasir').hidden = tab !== 'kasir';
+  $('nota').hidden = tab !== 'nota';
+  $('checkout').hidden = tab !== 'kasir';
+  document.querySelectorAll('[data-tab]').forEach(b => b.className = b.dataset.tab === tab ? 'on' : '');
+}
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; tampil(); });
+
+function muat() {
+  items = warga.items; riwayat = warga.riwayat;
+  $('wNama').textContent = warga.nama;
+  $('wInfo').innerHTML = `<span class="chip">Rumah ${esc(warga.no_rumah)}</span><span class="chip">Warga ${esc(warga.status)}</span>`;
+  $('tabs').hidden = false;
+  $('hutang').textContent = rp(items.reduce((a, i) => a + i.harga, 0));
+  $('lunasTot').textContent = rp(riwayat.reduce((a, o) => a + o.subtotal, 0));
+  tampil(); gambar();
+  $('riwayat').innerHTML = riwayat.map((o, i) => `<div class="card">
+    <span>${esc(o.items.map(x => x.nama).join(', '))}<br><span class="muted">${tgl(o.created_at)} | ${rp(o.total)}</span></span>
+    <button class="btn" data-i="${i}">Nota</button></div>`).join('');
+  $('riwayat').querySelectorAll('button').forEach(b => b.onclick = () => nota(riwayat[b.dataset.i]));
+}
+
+function gambar() {
+  $('items').innerHTML = items.map(i => `<button class="card tile ${cart.has(i.id) ? 'on' : ''}" data-id="${i.id}">
+    <i>${cart.has(i.id) ? '&#10003;' : '+'}</i><span>${esc(i.nama)}</span><b>${rp(i.harga)}</b><small>${cart.has(i.id) ? 'Di keranjang' : 'Tambah'}</small></button>`).join('')
+    || '<p class="muted">Tidak ada tagihan.</p>';
+  $('items').querySelectorAll('button').forEach(b => b.onclick = () => {
+    cart.has(b.dataset.id) ? cart.delete(b.dataset.id) : cart.add(b.dataset.id);
+    gambar();
+  });
+  const pilih = items.filter(i => cart.has(i.id));
+  $('jml').hidden = $('keranjang').hidden = !pilih.length;
+  $('jml').textContent = pilih.length;
+  $('total').textContent = rp(pilih.reduce((a, i) => a + i.harga, 0));
+}
+
+function popup(html) { $('isi').innerHTML = html; $('modal').hidden = false; }
+function tutup() { clearTimeout(timer); $('modal').hidden = true; muat(); }
+
+$('checkout').onclick = () => {
+  const pilih = items.filter(i => cart.has(i.id));
+  if (!pilih.length) return popup(`<p>Keranjang masih kosong.</p><button id="ok">Tutup</button>`), $('ok').onclick = tutup;
+  const subtotal = pilih.reduce((a, i) => a + i.harga, 0);
+  popup(`<h2>Checkout</h2>
+    ${pilih.map(i => `<div class="row"><span>${esc(i.nama)}</span><span>${rp(i.harga)}</span></div>`).join('')}
+    <div class="row"><b>Subtotal</b><b>${rp(subtotal)}</b></div>
+    <button id="buat">Bayar dengan QRIS</button><button class="alt" id="batal">Kembali</button>`);
+  $('batal').onclick = tutup;
+  $('buat').onclick = () => bayar(pilih, subtotal);
+};
+
+async function bayar(pilih, subtotal) {
+  $('buat').disabled = true;
+  if (PAKAI_SUPABASE) return bayarSupabase(pilih);
+  const kode = 1 + Math.floor(Math.random() * 499), total = subtotal + kode, sejak = Date.now();
+  let qris;
+  try { qris = await API.buatQris(total); }
+  catch { popup(`<p>Gagal membuat QRIS.</p><button id="ok">Tutup</button>`); $('ok').onclick = tutup; return; }
+  let gambarQr = '<div style="width:180px;height:180px;margin:12px auto;border:2px dashed #999;display:grid;place-items:center">QRIS contoh</div>';
+  if (qris) { const q = qrcode(0, 'M'); q.addData(qris); q.make(); gambarQr = `<img src="${q.createDataURL(6, 24)}" alt="QRIS">`; }
+  popup(`<h2>Scan QRIS</h2>${gambarQr}<h3>${rp(total)}</h3>
+    <p class="muted">Termasuk kode unik ${rp(kode)}</p>
+    ${API.simulasi ? '<button id="sim">Simulasikan lunas</button>' : '<p>&#9203; Menunggu pembayaran...</p>'}
+    <button class="alt" id="batal">Batal</button>`);
+  $('batal').onclick = tutup;
+  const lunas = () => {
+    const waktu = new Date().toISOString();
+    const o = { id: Date.now().toString(16).slice(-8), subtotal, kode_unik: kode, total, created_at: waktu, paid_at: waktu, items: pilih };
+    simpanBayar(warga, o);
+    cart.clear();
+    popup(`<h2>&#9989; Pembayaran telah masuk</h2><p>Nota akan dikirim saat server beroperasi.</p><button id="lihat">Lihat Nota</button>`);
+    $('lihat').onclick = () => nota(o);
+  };
+  if (API.simulasi) { $('sim').onclick = lunas; return; }
+  const cek = () => timer = setTimeout(async () => {
+    try { if (await API.cekBayar(total, sejak)) return lunas(); } catch {}
+    if (!$('modal').hidden) cek();
+  }, 4000);
+  cek();
+}
+
+async function bayarSupabase(pilih) {
+  let o, qris = null;
+  try {
+    o = await rpc('buat_pesanan', { p_warga: warga.id, p_items: pilih.map(i => i.id) });
+    if (CONFIG.QRIS_URL) qris = await API.buatQris(o.total);
+  } catch (e) { popup(`<p>${esc(e.message)}</p><button id="ok">Tutup</button>`); $('ok').onclick = tutup; return; }
+  let gambarQr = '<p class="muted">QRIS belum aktif. Hubungi pengurus untuk membayar.</p>';
+  if (qris) { const q = qrcode(0, 'M'); q.addData(qris); q.make(); gambarQr = `<img src="${q.createDataURL(6, 24)}" alt="QRIS"><p>&#9203; Menunggu pembayaran...</p><p class="muted">Bayar tepat sesuai nominal.</p>`; }
+  popup(`<h2>Pembayaran</h2>${gambarQr}<h3>${rp(o.total)}</h3><p class="muted">Termasuk kode unik ${rp(o.kode_unik)}</p><button class="alt" id="batal">Tutup</button>`);
+  let selesai = false;
+  $('batal').onclick = () => { selesai = true; tutup(); };
+  const cek = () => timer = setTimeout(async () => {
+    try {
+      if (await rpc('status_pesanan', { p_id: o.id }) === 'lunas') {
+        if (selesai) return;
+        await segarkan(); cari(); cart.clear(); muat();
+        popup(`<h2>&#9989; Pembayaran telah masuk</h2><button id="lihat">Lihat Nota</button>`);
+        $('lihat').onclick = () => nota({ ...o, paid_at: new Date().toISOString() });
+        return;
+      }
+    } catch {}
+    if (!selesai) cek();
+  }, 4000);
+  if (qris) cek();
+}
+
+function nota(o) {
+  popup(`<h2>KASIR RT06 SIROD</h2><p>Nota Pembayaran</p>
+    <p class="muted">No. ${o.id.slice(0, 8).toUpperCase()}<br>${esc(warga?.nama)} ${warga ? '- No. ' + esc(warga.no_rumah) : ''}<br>${tgl(o.paid_at)}</p>
+    ${o.items.map(i => `<div class="row"><span>${esc(i.nama)}</span><span>${rp(i.harga)}</span></div>`).join('')}
+    <div class="row"><span>Kode unik</span><span>${rp(o.kode_unik)}</span></div>
+    <div class="row"><b>TOTAL</b><b>${rp(o.total)}</b></div>
+    <p><b>LUNAS</b></p><button id="ok">Tutup</button>`);
+  $('ok').onclick = tutup;
+}
+
+segarkan().then(() => {
+  if (!cari()) return popup('<p>Data warga belum ada.</p>');
+  muat();
+}).catch(() => popup('<p>Gagal memuat data. Coba muat ulang.</p>'));
+</script>
+</body>
+</html>

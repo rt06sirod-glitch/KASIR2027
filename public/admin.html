@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin - KASIR RT06</title>
+<meta name="claude:search" content="Panel admin contoh untuk kas warga. Pengelola mengatur item tagihan, data dan status warga, pelunasan, serta peraturan memakai data dummy.">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="demo">Mode contoh: tanpa login, data hanya tersimpan di browser ini</div>
+<div class="app">
+<div class="top">
+  <div class="acts"><a class="ico" href="index.html" aria-label="Beranda">&#8962;</a><b>ADMIN RT06</b></div>
+  <div class="hero" style="padding:12px 0"></div>
+  <nav>
+    <button class="on" data-tab="ringkas">Ringkasan</button><button data-tab="item">Item</button><button data-tab="warga">Warga</button>
+    <button data-tab="bayar">Pembayaran</button><button data-tab="atur">Peraturan</button>
+  </nav>
+</div>
+<main>
+  <form class="card" id="fMasuk" hidden>
+    <input id="email" type="email" placeholder="Email admin" autocomplete="username" required>
+    <input id="sandi" type="password" placeholder="Kata sandi" autocomplete="current-password" required>
+    <button class="btn">Masuk</button>
+  </form>
+  <p class="card" id="pesan" role="status" hidden style="margin-bottom:12px;border:2px solid #e3163d"></p>
+
+  <section id="ringkas">
+    <div class="card sum">
+      <div><small>Uang masuk</small><b id="masuk"></b></div>
+      <div><small>Tunggakan</small><b id="tunggak"></b></div>
+      <div><small>Warga</small><b id="jWarga"></b></div>
+      <div><small>Belum lunas</small><b id="jBelum"></b></div>
+    </div>
+    <h2>Transaksi terbaru</h2><div id="terbaru" class="card"></div>
+    <p style="margin-top:16px"><button class="btn alt" id="reset">Kembalikan data contoh</button></p>
+  </section>
+
+  <section id="item" hidden>
+    <form class="card" id="fItem">
+      <input id="iNama" placeholder="Nama item, mis. Kas Februari 2027" required>
+      <input id="iHarga" type="number" min="1" step="1" placeholder="Harga warga tetap (Rp)" required>
+      <input id="iKontrak" type="number" min="1" step="1" placeholder="Harga kontrak (kosong = sama dengan tetap)">
+      <input id="iSinggah" type="number" min="1" step="1" placeholder="Harga singgah (kosong = sama dengan tetap)">
+      <label class="muted" for="iTanggal">Tanggal tagihan</label>
+      <input id="iTanggal" type="date" required>
+      <select id="iWarga"></select>
+      <button class="btn">Tambah item</button>
+    </form>
+    <h2>Daftar item</h2><div id="lItem"></div>
+  </section>
+
+  <section id="warga" hidden>
+    <form class="card" id="fWarga">
+      <textarea id="bulk" rows="4" required placeholder="Satu warga per baris:&#10;Nama, No Rumah, No HP, Status"></textarea>
+      <button class="btn">Tambah warga</button>
+    </form>
+    <h2>Daftar warga</h2>
+    <input id="q" type="search" placeholder="Cari nama atau nomor rumah">
+    <div id="lWarga"></div>
+  </section>
+
+  <section id="bayar" hidden>
+    <select id="rWarga"></select>
+    <div id="rapor"></div>
+  </section>
+
+  <section id="atur" hidden>
+    <form class="card" id="fAtur">
+      <p class="muted">Satu peraturan per baris</p>
+      <textarea id="teks" rows="8" required></textarea>
+      <button class="btn">Simpan peraturan</button>
+    </form>
+  </section>
+</main>
+</div>
+
+<script src="js/config.js"></script>
+<script src="js/data.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const jumlah = list => list.reduce((a, i) => a + i.harga, 0);
+const kosong = '<p class="muted">Belum ada data.</p>';
+let waktuPesan;
+function pesan(t) {
+  $('pesan').textContent = t; $('pesan').hidden = false; scrollTo(0, 0);
+  clearTimeout(waktuPesan); waktuPesan = setTimeout(() => $('pesan').hidden = true, 3000);
+}
+const nama = id => { const w = DB.warga.find(x => x.id === id); return w ? `${w.nama} (${w.no_rumah})` : 'Semua warga'; };
+
+function gambar() {
+  const belum = WARGA.filter(w => w.items.length);
+  $('masuk').textContent = rp(DB.transaksi.reduce((a, t) => a + t.subtotal, 0));
+  $('tunggak').textContent = rp(WARGA.reduce((a, w) => a + jumlah(w.items), 0));
+  $('jWarga').textContent = WARGA.length;
+  $('jBelum').textContent = belum.length;
+  $('terbaru').innerHTML = [...DB.transaksi].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 8)
+    .map(t => `<div class="row"><span>${esc(nama(t.warga))}<br><span class="muted">${tgl(t.paid_at)}</span></span><b>${rp(t.total)}</b></div>`).join('') || kosong;
+
+  const opsi = DB.warga.map(w => `<option value="${w.id}">${esc(nama(w.id))}</option>`).join('');
+  const dipilih = $('rWarga').value;
+  $('iWarga').innerHTML = '<option value="">Untuk semua warga</option>' + opsi;
+  $('rWarga').innerHTML = '<option value="">Pilih warga</option>' + opsi;
+  $('rWarga').value = dipilih;
+
+  $('lItem').innerHTML = DB.items.map(i => `<div class="card"><b>${esc(i.nama)}</b><div class="muted">${esc(nama(i.warga))}${i.aktif ? '' : ' | nonaktif'}</div>
+    <div class="muted">Tanggal ${esc(i.tanggal || '-')}</div>
+    ${[['harga', 'Tetap'], ['harga_kontrak', 'Kontrak'], ['harga_singgah', 'Singgah']].map(([k, l]) => `<div class="row"><span>${l}</span><span class="aksi"><input type="number" min="1" value="${i[k] ? Number(i[k]) : ''}" placeholder="${Number(i.harga)}" data-harga="${esc(i.id)}" data-kolom="${k}" aria-label="Harga ${l}"></span></div>`).join('')}
+    <div class="aksi"><button class="btn kecil alt" data-aktif="${esc(i.id)}">${i.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button>
+    <button class="btn kecil" data-hapus-item="${esc(i.id)}">Hapus</button></div></div>`).join('') || kosong;
+
+  const q = $('q').value.trim().toLowerCase();
+  $('lWarga').innerHTML = DB.warga.filter(w => (w.nama + ' ' + w.no_rumah).toLowerCase().includes(q)).map(w => `<div class="card"><b>${esc(w.nama)}</b>
+    <div class="muted">Rumah ${esc(w.no_rumah)} ${esc(w.hp)}</div>
+    <div class="aksi"><select data-status="${w.id}" aria-label="Status">${['tetap', 'kontrak', 'singgah'].map(s => `<option ${w.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
+    <button class="btn kecil" data-hapus-warga="${w.id}">Hapus</button></div></div>`).join('') || kosong;
+
+  rapor();
+  if (document.activeElement !== $('teks')) $('teks').value = DB.peraturan.join('\n');
+}
+
+function rapor() {
+  const w = WARGA.find(x => String(x.id) === $('rWarga').value);
+  if (!w) return $('rapor').innerHTML = '';
+  const hp = w.hp.replace(/\D/g, '').replace(/^0/, '62');
+  $('rapor').innerHTML = `<div class="card sum"><div><small>Tunggakan</small><b>${rp(jumlah(w.items))}</b></div>
+      <div><small>Terbayar</small><b>${rp(w.riwayat.reduce((a, t) => a + t.subtotal, 0))}</b></div></div>
+    <h2>Belum dibayar</h2><div class="card">${w.items.map(i => `<div class="row"><span>${esc(i.nama)}<br><b>${rp(i.harga)}</b></span>
+      <button class="btn kecil" data-lunas="${esc(i.id)}">Tandai lunas</button></div>`).join('') || kosong}</div>
+    <h2>Riwayat</h2><div class="card">${w.riwayat.map(t => {
+      const teks = `NOTA KASIR RT06\n${w.nama} (${w.no_rumah})\n${t.items.map(i => `${i.nama}: ${rp(i.harga)}`).join('\n')}\nTOTAL: ${rp(t.total)}\nLUNAS ${tgl(t.paid_at)}`;
+      return `<div class="row"><span>${esc(t.items.map(i => i.nama).join(', '))}<br><span class="muted">${tgl(t.paid_at)} | ${rp(t.total)}</span></span>
+        ${hp ? `<a class="btn kecil" target="_blank" rel="noopener" href="https://wa.me/${hp}?text=${encodeURIComponent(teks)}">Kirim WA</a>` : '<span class="muted">No HP kosong</span>'}</div>`;
+    }).join('') || kosong}</div>`;
+}
+
+async function ubah(fn, info) {
+  try { await fn(); await segarkan(); gambar(); if (info) pesan(info); }
+  catch (e) {
+    if (e.status === 401) return mintaMasuk();
+    pesan('Gagal: ' + e.message);
+  }
+}
+
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[data-tab]').forEach(x => { x.className = x === b ? 'on' : ''; $(x.dataset.tab).hidden = x !== b; });
+  gambar();
+});
+
+$('fItem').onsubmit = e => {
+  e.preventDefault();
+  const angka = id => parseInt($(id).value, 10) || null;
+  const item = { harga_kontrak: angka('iKontrak'), harga_singgah: angka('iSinggah'), tanggal: $('iTanggal').value, nama: $('iNama').value.trim(), harga: parseInt($('iHarga').value, 10), warga: $('iWarga').value === '' ? '' : Number($('iWarga').value)};
+  if (!item.nama || !(item.harga > 0)) return pesan('Nama dan harga wajib diisi');
+  e.target.reset(); $('iTanggal').value = hariIni();
+  ubah(() => AKSI.tambahItem(item), 'Item ditambahkan');
+};
+$('fWarga').onsubmit = e => {
+  e.preventDefault();
+  const baru = [];
+  for (const baris of $('bulk').value.split('\n').filter(l => l.trim())) {
+    const [nama, no_rumah, hp = '', st = ''] = baris.split(',').map(x => x.trim());
+    const status = st.toLowerCase() || 'tetap';
+    if (!nama || !no_rumah || !['tetap', 'kontrak', 'singgah'].includes(status)) return pesan('Format salah: ' + baris);
+    if ([...DB.warga, ...baru].some(w => w.no_rumah.toLowerCase() === no_rumah.toLowerCase() && w.nama.toLowerCase() === nama.toLowerCase())) return pesan('Warga sudah ada: ' + baris);
+    baru.push({ nama, no_rumah, hp, status });
+  }
+  e.target.reset();
+  ubah(() => AKSI.tambahWarga(baru), baru.length + ' warga ditambahkan');
+};
+$('fAtur').onsubmit = e => {
+  e.preventDefault();
+  const baris = $('teks').value.split('\n').map(x => x.trim()).filter(Boolean);
+  ubah(() => AKSI.peraturan(baris), 'Peraturan disimpan');
+};
+$('iTanggal').value = hariIni();
+$('q').oninput = gambar;
+$('rWarga').onchange = rapor;
+
+document.addEventListener('change', e => {
+  const d = e.target.dataset;
+  if (d.status) ubah(() => AKSI.ubahStatus(Number(d.status), e.target.value), 'Status diubah, berlaku untuk tagihan mulai hari ini');
+  if (d.harga) {
+    const h = e.target.value === '' && d.kolom !== 'harga' ? null : parseInt(e.target.value, 10);
+    if (h !== null && !(h > 0)) return pesan('Harga tidak valid');
+    ubah(() => AKSI.ubahHarga(d.harga, d.kolom, h), 'Harga diubah');
+  }
+});
+
+// Tombol berbahaya harus ditekan dua kali
+function yakin(b) {
+  if (b.dataset.yakin) return true;
+  const lama = b.textContent;
+  b.dataset.yakin = 1; b.textContent = 'Tekan lagi';
+  setTimeout(() => { delete b.dataset.yakin; b.textContent = lama; }, 3000);
+  return false;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  if (d.aktif) return ubah(() => AKSI.aktifItem(d.aktif, !DB.items.find(x => x.id === d.aktif).aktif));
+  if (d.hapusItem !== undefined && yakin(b)) return ubah(() => AKSI.hapusItem(d.hapusItem), 'Item dihapus');
+  if (d.hapusWarga !== undefined && yakin(b)) {
+    const id = Number(d.hapusWarga);
+    if (DB.transaksi.some(t => t.warga === id)) return pesan('Warga punya riwayat transaksi, tidak bisa dihapus');
+    return ubah(() => AKSI.hapusWarga(id), 'Warga dihapus');
+  }
+  if (d.lunas && yakin(b)) {
+    const w = WARGA.find(x => String(x.id) === $('rWarga').value), i = w.items.find(x => x.id === d.lunas);
+    return ubah(() => AKSI.lunas(w, i), 'Ditandai lunas');
+  }
+  if (b.id === 'reset' && yakin(b)) return ubah(() => AKSI.reset(), 'Data contoh dikembalikan');
+});
+
+function mintaMasuk() {
+  try { sessionStorage.removeItem(SESI); } catch {}
+  document.querySelectorAll('main section').forEach(x => x.hidden = true);
+  document.querySelector('nav').hidden = true;
+  $('fMasuk').hidden = false;
+}
+async function bukaPanel() {
+  if (!await rpc('is_admin', {})) { mintaMasuk(); return pesan('Akun ini bukan admin'); }
+  await segarkan(); gambar();
+  $('fMasuk').hidden = true; document.querySelector('nav').hidden = false;
+  document.querySelector('[data-tab].on').click();
+}
+$('fMasuk').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    try { sessionStorage.removeItem(SESI); } catch {}
+    const r = await sb('/auth/v1/token?grant_type=password', { method: 'POST', body: { email: $('email').value, password: $('sandi').value } });
+    sessionStorage.setItem(SESI, r.access_token);
+    $('sandi').value = '';
+    await bukaPanel();
+  } catch (err) { pesan('Gagal masuk: ' + err.message); }
+};
+if (PAKAI_SUPABASE) {
+  $('reset').hidden = true;
+  if (token()) bukaPanel().catch(mintaMasuk); else mintaMasuk();
+} else gambar();
+</script>
+</body>
+</html>

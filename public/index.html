@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KASIR RT06 SIROD</title>
+<meta name="claude:search" content="Halaman layanan kas dan air warga berisi peraturan, ringkasan, dan daftar warga contoh. Pengguna mencari nama lalu membuka profil keuangan untuk mencoba pembayaran QRIS. Tampilan mobile bernuansa merah.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="demo">Mode contoh: data dummy</div>
+<div class="app">
+<div class="top">
+  <div class="hero"><h1>KASIR RT06 SIROD</h1><p>Layanan kas dan air warga Sirod 4</p></div>
+</div>
+<main>
+  <div class="card aturan">
+    <h2>&#128226; Peraturan Warga</h2>
+    <ol id="aturan"></ol>
+  </div>
+  <div class="card stats">
+    <div><b id="sWarga"></b><span class="muted">Warga</span></div>
+    <div><b id="sLunas"></b><span class="muted">Lunas</span></div>
+    <div><b id="sBelum"></b><span class="muted">Belum</span></div>
+  </div>
+  <h2>Papan Pengumuman</h2>
+  <div class="grid">
+    <button class="card tile ke-warga" type="button"><i>Rp</i><span>Bayar Kas</span><small>Pilih nama Anda</small></button>
+    <button class="card tile ke-warga" type="button"><i>&#128167;</i><span>Bayar Air</span><small>Pilih nama Anda</small></button>
+  </div>
+  <h2 id="daftar">Data Warga</h2>
+  <input id="q" type="search" placeholder="Cari nama atau nomor rumah">
+  <div class="filter" id="filter"><button class="on" data-f="">Semua</button><button data-f="tetap">Tetap</button><button data-f="kontrak">Kontrak</button><button data-f="singgah">Singgah</button></div>
+  <div id="list"></div>
+</main>
+<footer>Layanan pembayaran kas dan air warga RT06, khususnya Sirod 4<br><a href="dev.html">Jalur sistem (untuk tim)</a> &middot; <a href="admin.html">Admin</a></footer>
+</div>
+<script src="js/config.js"></script>
+<script src="js/data.js"></script>
+<script src="js/api.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let saring = '';
+function gambarHome() {
+  $('aturan').innerHTML = DB.peraturan.map(p => `<li>${esc(p)}</li>`).join('');
+  const q = $('q').value.trim().toLowerCase();
+  const list = WARGA.filter(w => (!saring || w.status === saring) && (w.nama + ' ' + w.no_rumah).toLowerCase().includes(q));
+  $('sWarga').textContent = WARGA.length;
+  $('sLunas').textContent = WARGA.filter(w => !w.items.length).length;
+  $('sBelum').textContent = WARGA.filter(w => w.items.length).length;
+  $('list').innerHTML = list.map(w => {
+    const utang = w.items.reduce((a, i) => a + i.harga, 0);
+    return `<a class="card warga" href="profil.html#w${w.id}"><i>${esc(w.nama[0])}</i>
+      <span><b>${esc(w.nama)}</b><small>Rumah ${esc(w.no_rumah)} &middot; ${w.status}</small></span>
+      <em class="${utang ? '' : 'ok'}">${utang ? rp(utang) : 'Lunas'}</em></a>`;
+  }).join('') || '<p class="muted">Warga tidak ditemukan.</p>';
+}
+$('q').oninput = gambarHome;
+$('filter').onclick = e => {
+  const b = e.target.closest('[data-f]'); if (!b) return;
+  saring = b.dataset.f;
+  document.querySelectorAll('[data-f]').forEach(x => x.className = x === b ? 'on' : '');
+  gambarHome();
+};
+document.querySelectorAll('.ke-warga').forEach(b => b.onclick = () => { $('daftar').scrollIntoView({ behavior: 'smooth' }); $('q').focus({ preventScroll: true }); });
+const perbarui = () => segarkan().then(gambarHome).catch(() => $('list').innerHTML = '<p class="muted">Gagal memuat data. Coba muat ulang.</p>');
+if (!PAKAI_SUPABASE) gambarHome();
+perbarui();
+addEventListener('pageshow', e => { if (e.persisted) perbarui(); });
+</script>
+</body>
+</html>

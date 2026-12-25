@@ -1,0 +1,9 @@
+name = "kasir-rt06"          # harus sama dengan nama Worker di dashboard
+main = "workers/app.js"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "public"
+
+[[kv_namespaces]]
+binding = "PAID"             # dibuat otomatis saat deploy pertama

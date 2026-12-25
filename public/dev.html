@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jalur Sistem - KASIR RT06</title>
+<meta name="claude:search" content="Peta alur pengembangan aplikasi kas warga untuk tim. Berisi halaman web, worker QRIS, APK notifikasi, worker status bayar, dan rencana database.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app"><div class="top"><div class="hero"><h1>Jalur Sistem</h1><p><a href="index.html">&larr; Kembali ke Home</a></p></div></div>
+<main>
+<div class="card" style="margin-bottom:12px"><b>1. Halaman web</b><p class="muted">Warga memilih tagihan. File: public/. Status: jalan dengan data dummy.</p></div>
+<div class="card" style="margin-bottom:12px"><b>2. Worker QRIS</b><p class="muted">POST {amount} menghasilkan {qris}. File: workers/qris/. Status: kode siap, belum di-deploy. Secret: QRIS_STATIS.</p></div>
+<div class="card" style="margin-bottom:12px"><b>3. APK di HP admin</b><p class="muted">Membaca notifikasi DANA merchant, lalu POST /notif dengan header X-Secret. Kontrak: docs/APK.md. Status: belum dibuat di proyek ini.</p></div>
+<div class="card" style="margin-bottom:12px"><b>4. Worker notifikasi</b><p class="muted">Menyimpan nominal masuk (KV) dan menjawab GET /status?total=&amp;since=. File: workers/notif/. Status: kode siap, belum di-deploy.</p></div>
+<div class="card" style="margin-bottom:12px"><b>5. Supabase (nanti)</b><p class="muted">Data warga, tagihan, nota, dan rapor. Nominal dihitung server. File: supabase/. Status: skema siap, proyek belum dibuat.</p></div>
+<p class="muted">Alur: Web &rarr; Worker QRIS &rarr; warga bayar &rarr; APK &rarr; Worker notifikasi &rarr; Web menampilkan lunas.</p>
+</main></div>
+</body>
+</html>
