@@ -31,14 +31,27 @@ function pilih(env) {
   return null;
 }
 
-// Terima {amount} atau {text} (isi notifikasi DANA). Hanya uang MASUK yang diambil dari teks.
+// Terima {amount} dan/atau {title, text}. Kalau ada teks notifikasi, harus uang MASUK.
 export function ambilNominal({ amount, title = '', text = '' }) {
-  if (Number.isInteger(amount)) return amount > 0 && amount <= 10_000_000 ? amount : null;
-  const s = `${title} ${text}`;
-  if (!/terima|masuk|received/i.test(s)) return null;
-  const m = s.match(/Rp\.?\s*(\d{1,3}(?:\.\d{3})+|\d+)/i);
-  const n = m ? Number(m[1].replace(/\./g, '')) : 0;
+  const s = `${title} ${text}`.trim();
+  if (s && !/terima|nerima|masuk|received/i.test(s)) return null;
+  let n = amount;
+  if (!Number.isInteger(n)) {
+    const m = s.match(/Rp\.?\s*(\d{1,3}(?:\.\d{3})+|\d+)/i);
+    n = m ? Number(m[1].replace(/\./g, '')) : 0;
+  }
   return n > 0 && n <= 10_000_000 ? n : null;
+}
+
+// KasGate: X-Signature = HMAC-SHA256(kunci, body) dalam hex. Pengirim lain boleh pakai X-Secret.
+async function sah(req, raw, secret) {
+  if (!secret) return false;
+  if (req.headers.get('X-Secret') === secret) return true;
+  const sig = req.headers.get('X-Signature') || '';
+  if (!/^[0-9a-f]{64}$/i.test(sig)) return false;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  return crypto.subtle.verify('HMAC', key, Uint8Array.from(sig.match(/../g), h => parseInt(h, 16)), enc.encode(raw));
 }
 
 export async function handleNotif(req, env) {
@@ -53,11 +66,16 @@ export async function handleNotif(req, env) {
       return json(env, { paid: await store.lunas(total, since) });
     }
     if (req.method === 'POST' && path.endsWith('/notif')) {
-      if (!env.NOTIF_SECRET || req.headers.get('X-Secret') !== env.NOTIF_SECRET) return json(env, { error: 'ditolak' }, 401);
+      const raw = await req.text();
+      if (!await sah(req, raw, env.NOTIF_SECRET)) return json(env, { error: 'ditolak' }, 401);
+      let body; try { body = JSON.parse(raw); } catch {}
+      if (!body || typeof body !== 'object') return json(env, { error: 'body harus JSON' }, 400);
+      // Jawab 200 untuk yang tidak dipakai: KasGate menahan antrean selama belum dapat 2xx.
+      if (body.test) return json(env, { ok: true, test: true });
+      const nominal = ambilNominal(body);
+      const basi = typeof body.time === 'number' && Date.now() - body.time > 86_400_000;
+      if (!nominal || basi) return json(env, { ok: true, diabaikan: true });
       if (!store) return json(env, { error: 'Penyimpanan belum diatur' }, 500);
-      let body; try { body = await req.json(); } catch { return json(env, { error: 'body harus JSON' }, 400); }
-      const nominal = ambilNominal(body || {});
-      if (!nominal) return json(env, { ok: false, error: 'bukan notifikasi uang masuk' }, 422);
       return json(env, await store.catat(nominal, body.id ? String(body.id) : null));
     }
     return json(env, { error: 'tidak ada' }, 404);
